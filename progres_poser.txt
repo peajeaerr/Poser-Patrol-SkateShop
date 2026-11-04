@@ -1,0 +1,316 @@
+=== ROUTES ===
+<?php
+
+use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\ProductController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\AdminController;
+use App\Http\Controllers\CartController;
+
+Route::get('/', function () {
+    return redirect()->route('products.index');
+});
+
+// Public / Guest Routes
+Route::get('/products', [ProductController::class, 'index'])->name('products.index');
+Route::get('/products/{id}', [ProductController::class, 'show'])->name('products.show');
+
+// Auth Routes
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/register', [AuthController::class, 'showRegisterForm'])->name('register');
+    Route::post('/register', [AuthController::class, 'register']);
+});
+
+Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
+
+// Customer Routes
+Route::middleware('auth')->group(function () {
+    Route::get('/cart', [CartController::class, 'index'])->name('cart.index');
+    Route::get('/cart/add/{id}', [CartController::class, 'add'])->name('cart.add');
+    Route::get('/buy-now/{id}', [CartController::class, 'buyNow'])->name('cart.buyNow');
+    Route::post('/cart/remove', [CartController::class, 'remove'])->name('cart.remove');
+    
+    Route::get('/checkout', [CartController::class, 'checkout'])->name('checkout');
+    Route::post('/checkout', [CartController::class, 'processCheckout'])->name('checkout.process');
+    Route::get('/my-orders', [CartController::class, 'myOrders'])->name('orders.index');
+});
+
+// Admin Panel Routes
+Route::middleware(['auth', 'admin'])->prefix('admin')->group(function () {
+    Route::get('/dashboard', [AdminController::class, 'dashboard'])->name('admin.dashboard');
+    Route::get('/orders', [AdminController::class, 'orders'])->name('admin.orders');
+    Route::post('/orders/{id}/status', [AdminController::class, 'updateOrderStatus'])->name('admin.orders.updateStatus');
+    Route::get('/reports', [AdminController::class, 'reports'])->name('admin.reports');
+    
+    // CRUD Produk
+    Route::get('/products/create', [ProductController::class, 'create'])->name('products.create');
+    Route::post('/products', [ProductController::class, 'store'])->name('products.store');
+    Route::get('/products/{id}/edit', [ProductController::class, 'edit'])->name('products.edit');
+    Route::put('/products/{id}', [ProductController::class, 'update'])->name('products.update');
+    Route::delete('/products/{id}', [ProductController::class, 'destroy'])->name('products.destroy');
+});
+
+=== AUTH CONTROLLER ===
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\User;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+
+class AuthController extends Controller
+{
+    // Form Login
+    public function showLoginForm()
+    {
+        return view('auth.login');
+    }
+
+    // Proses Login
+    public function login(Request $request)
+    {
+        $credentials = $request->validate([
+            'email'    => 'required|email',
+            'password' => 'required',
+        ]);
+
+        if (Auth::attempt($credentials)) {
+            $request->session()->regenerate();
+
+            if (Auth::user()->role === 'admin') {
+                return redirect()->route('admin.dashboard')->with('success', 'Selamat Datang Admin!');
+            }
+
+            return redirect()->route('products.index')->with('success', 'Login berhasil!');
+        }
+
+        return back()->withErrors(['email' => 'Email atau password salah!']);
+    }
+
+    // Form Register
+    public function showRegisterForm()
+    {
+        return view('auth.register');
+    }
+
+    // Proses Register
+    public function register(Request $request)
+    {
+        $request->validate([
+            'name'     => 'required|string|max:255',
+            'email'    => 'required|email|unique:users,email',
+            'password' => 'required|min:6|confirmed',
+        ]);
+
+        $user = User::create([
+            'name'     => $request->name,
+            'email'    => $request->email,
+            'password' => Hash::make($request->password),
+            'role'     => 'customer',
+        ]);
+
+        Auth::login($user);
+
+        return redirect()->route('products.index')->with('success', 'Akun berhasil dibuat!');
+    }
+
+    // Logout
+    public function logout(Request $request)
+    {
+        Auth::logout();
+        $request->session()->invalidate();
+        $request->session()->regenerateToken();
+
+        return redirect()->route('products.index')->with('success', 'Anda telah logout.');
+    }
+}
+
+=== CART CONTROLLER ===
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\Order;
+use App\Models\OrderItem;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+
+class CartController extends Controller
+{
+    public function index()
+    {
+        $cart = session()->get('cart', []);
+        return view('cart.index', compact('cart'));
+    }
+
+    public function add($id)
+    {
+        $product = Product::findOrFail($id);
+        $cart = session()->get('cart', []);
+
+        if (isset($cart[$id])) {
+            $cart[$id]['quantity']++;
+        } else {
+            $cart[$id] = [
+                "name"     => $product->name,
+                "quantity" => 1,
+                "price"    => $product->price,
+                "image"    => $product->image,
+                "brand"    => $product->brand
+            ];
+        }
+
+        session()->put('cart', $cart);
+        return redirect()->back()->with('success', 'Produk masuk ke keranjang!');
+    }
+
+    // Tombol Beli Langsung (Langsung ke Checkout)
+    public function buyNow($id)
+    {
+        $this->add($id);
+        return redirect()->route('checkout');
+    }
+
+    public function remove(Request $request)
+    {
+        if ($request->id) {
+            $cart = session()->get('cart', []);
+            if (isset($cart[$request->id])) {
+                unset($cart[$request->id]);
+                session()->put('cart', $cart);
+            }
+            return redirect()->back()->with('success', 'Produk dihapus dari keranjang!');
+        }
+    }
+
+    public function checkout()
+    {
+        $cart = session()->get('cart', []);
+        if (empty($cart)) {
+            return redirect()->route('products.index')->with('error', 'Keranjang kamu kosong!');
+        }
+        return view('cart.checkout', compact('cart'));
+    }
+
+    public function processCheckout(Request $request)
+    {
+        $request->validate([
+            'shipping_name'    => 'required|string|max:255',
+            'shipping_phone'   => 'required|string',
+            'shipping_address' => 'required|string',
+            'payment_method'   => 'required|string',
+        ]);
+
+        $cart = session()->get('cart', []);
+        if (empty($cart)) {
+            return redirect()->route('products.index')->with('error', 'Keranjang kamu kosong!');
+        }
+
+        $totalAmount = 0;
+        foreach ($cart as $item) {
+            $totalAmount += $item['price'] * $item['quantity'];
+        }
+
+        // Buat Pesanan Baru
+        $order = Order::create([
+            'user_id'          => Auth::id(),
+            'order_number'     => 'PP-' . strtoupper(Str::random(8)),
+            'total_amount'     => $totalAmount,
+            'payment_method'   => $request->payment_method,
+            'status'           => 'diproses',
+            'shipping_name'    => $request->shipping_name,
+            'shipping_phone'   => $request->shipping_phone,
+            'shipping_address' => $request->shipping_address,
+        ]);
+
+        // Simpan Item Pesanan & Kurangi Stok
+        foreach ($cart as $productId => $item) {
+            OrderItem::create([
+                'order_id'   => $order->id,
+                'product_id' => $productId,
+                'quantity'   => $item['quantity'],
+                'price'      => $item['price'],
+            ]);
+
+            $product = Product::find($productId);
+            if ($product) {
+                $product->decrement('stock', $item['quantity']);
+            }
+        }
+
+        session()->forget('cart');
+
+        return redirect()->route('orders.index')->with('success', 'Pesanan berhasil dibuat dengan nomor: ' . $order->order_number);
+    }
+
+    // Riwayat Pesanan Customer
+    public function myOrders()
+    {
+        $orders = Order::with('items.product')->where('user_id', Auth::id())->latest()->get();
+        return view('orders.index', compact('orders'));
+    }
+}
+
+=== ADMIN CONTROLLER ===
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\Product;
+use App\Models\User;
+use App\Models\Order;
+use Illuminate\Http\Request;
+
+class AdminController extends Controller
+{
+    public function dashboard()
+    {
+        $totalProducts = Product::count();
+        $totalCustomers = User::where('role', 'customer')->count();
+        $totalOrders = Order::count();
+        $totalRevenue = Order::where('status', 'selesai')->sum('total_amount');
+        
+        $recentOrders = Order::with('user')->latest()->take(5)->get();
+
+        return view('admin.dashboard', compact('totalProducts', 'totalCustomers', 'totalOrders', 'totalRevenue', 'recentOrders'));
+    }
+
+    // Kelola Semua Pesanan
+    public function orders()
+    {
+        $orders = Order::with('user', 'items.product')->latest()->paginate(10);
+        return view('admin.orders.index', compact('orders'));
+    }
+
+    // Update Status Pesanan oleh Admin
+    public function updateOrderStatus(Request $request, $id)
+    {
+        $request->validate([
+            'status' => 'required|in:pending,diproses,dikirim,selesai,dibatalkan'
+        ]);
+
+        $order = Order::findOrFail($id);
+        $order->update(['status' => $request->status]);
+
+        return redirect()->back()->with('success', 'Status pesanan #' . $order->order_number . ' berhasil diperbarui!');
+    }
+
+    // Laporan Penjualan Lengkap
+    public function reports()
+    {
+        $completedOrders = Order::with('items.product', 'user')
+            ->where('status', 'selesai')
+            ->latest()
+            ->get();
+
+        $totalIncome = $completedOrders->sum('total_amount');
+
+        return view('admin.reports', compact('completedOrders', 'totalIncome'));
+    }
+}
