@@ -7,173 +7,132 @@ use App\Models\Order;
 use App\Models\OrderItem;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class CartController extends Controller
 {
+    // Tampilkan isi keranjang
     public function index()
     {
-        \$cart = session()->get('cart', []);
+        $cart = session()->get('cart', []);
         return view('cart.index', compact('cart'));
     }
 
-    public function add(\$id)
+    // Tambah produk ke keranjang
+    public function addToCart($id)
     {
         $product = Product::findOrFail($id);
 
-        if (\$product->stock <= 0) {
-            return redirect()->back()->with('error', 'Stok produk ini sedang habis!');
+        if ($product->stock <= 0) {
+            return redirect()->back()->with('error', 'Stok produk habis!');
         }
 
-        \$cart = session()->get('cart', []);
+        $cart = session()->get('cart', []);
 
         if (isset($cart[$id])) {
-            if (\$cart[$id]['quantity'] + 1 >$product->stock) {
-                return redirect()->back()->with('error', 'Jumlah melebihi stok yang tersedia!');
-            }
             $cart[$id]['quantity']++;
         } else {
             $cart[$id] = [
-                "name"     => \$product->name,
-                "brand"    => \$product->brand,
-                "quantity" => 1,
-                "price"    => \$product->price,
-                "image"    => \$product->image
+                'name'     => $product->name,
+                'quantity' => 1,
+                'price'    => $product->price,
+                'image'    => $product->image,
             ];
         }
 
-        session()->put('cart', \$cart);
+        session()->put('cart', $cart);
         return redirect()->back()->with('success', 'Produk berhasil ditambahkan ke keranjang!');
     }
 
-    public function buyNow(\$id)
+    // Update jumlah item di keranjang
+    public function updateCart(Request $request)
     {
-        $product = Product::findOrFail($id);
-
-        if (\$product->stock <= 0) {
-            return redirect()->back()->with('error', 'Stok produk ini sedang habis!');
-        }
-
-        \$cart = session()->get('cart', []);
-
-        if (!isset($cart[$id])) {
-            $cart[$id] = [
-                "name"     => \$product->name,
-                "brand"    => \$product->brand,
-                "quantity" => 1,
-                "price"    => \$product->price,
-                "image"    => \$product->image
-            ];
-            session()->put('cart', \$cart);
-        }
-
-        return redirect()->route('checkout');
-    }
-
-    public function update(Request \$request)
-    {
-        if ($request->id &&$request->quantity) {
-            $product = Product::find($request->id);
-
-            if (\$product && $request->quantity >$product->stock) {
-                return redirect()->back()->with('error', 'Jumlah melebihi stok yang tersedia!');
-            }
-
-            $cart = session()->get('cart');$cart[$request->id]["quantity"] = $request->quantity;
-            session()->put('cart', \$cart);
-
+        if ($request->id && $request->quantity) {
+            $cart = session()->get('cart', []);
+            $cart[$request->id]["quantity"] = max(1, (int)$request->quantity);
+            session()->put('cart', $cart);
             return redirect()->back()->with('success', 'Keranjang berhasil diperbarui!');
         }
     }
 
-    public function remove(Request \$request)
+    // Hapus item dari keranjang
+    public function removeFromCart($id)
     {
-        if ($request->id) {$cart = session()->get('cart');
-            if (isset($cart[$request->id])) {
-                unset($cart[$request->id]);
-                session()->put('cart', \$cart);
-            }
-            return redirect()->back()->with('success', 'Produk dihapus dari keranjang!');
+        $cart = session()->get('cart', []);
+        if (isset($cart[$id])) {
+            unset($cart[$id]);
+            session()->put('cart', $cart);
         }
+        return redirect()->back()->with('success', 'Item berhasil dihapus!');
     }
 
+    // Beli Langsung (Bypass ke Keranjang)
+    public function buyNow($id)
+    {
+        $this->addToCart($id);
+        return redirect()->route('cart.index');
+    }
+
+    // Halaman Form Checkout
     public function checkout()
     {
-        \$cart = session()->get('cart', []);
-        if (empty(\$cart)) {
-            return redirect()->route('products.index')->with('error', 'Keranjang belanjaan Anda kosong.');
+        $cart = session()->get('cart', []);
+        if (empty($cart)) {
+            return redirect()->route('products.index')->with('error', 'Keranjang kamu kosong!');
         }
-
         return view('cart.checkout', compact('cart'));
     }
 
-    public function processCheckout(Request \$request)
+    // Proses Simpan Pesanan (Store Order)
+    public function processCheckout(Request $request)
     {
-        \$request->validate([
+        $request->validate([
             'shipping_name'    => 'required|string|max:255',
             'shipping_phone'   => 'required|string|max:20',
             'shipping_address' => 'required|string',
             'payment_method'   => 'required|string',
         ]);
 
-        \$cart = session()->get('cart', []);
-        if (empty(\$cart)) {
-            return redirect()->route('products.index')->with('error', 'Keranjang belanjaan Anda kosong.');
+        $cart = session()->get('cart', []);
+        if (empty($cart)) {
+            return redirect()->route('products.index')->with('error', 'Keranjang kamu kosong!');
         }
 
-        DB::beginTransaction();
-        try {
-            \$totalAmount = 0;
-            foreach (\$cart as $id =>$details) {
-                $product = Product::findOrFail($id);
-                if ($product->stock <$details['quantity']) {
-                    DB::rollBack();
-                    return redirect()->route('cart.index')->with('error', 'Stok untuk ' . \$product->name . ' tidak mencukupi.');
-                }
-                \$totalAmount += $details['price'] *$details['quantity'];
-            }
+        $total = 0;
+        foreach ($cart as $item) {
+            $total += $item['price'] * $item['quantity'];
+        }
 
-            \$order = Order::create([
-                'user_id'          => Auth::id(),
-                'order_number'     => 'PSR-' . strtoupper(Str::random(8)),
-                'total_amount'     => \$totalAmount,
-                'payment_method'   => \$request->payment_method,
-                'status'           => 'diproses',
-                'shipping_name'    => \$request->shipping_name,
-                'shipping_phone'   => \$request->shipping_phone,
-                'shipping_address' => \$request->shipping_address,
+        // 1. Buat Header Order
+        $order = Order::create([
+            'user_id'          => Auth::id(),
+            'order_number'     => 'POSER-' . strtoupper(Str::random(8)),
+            'total_amount'     => $total,
+            'status'           => 'pending',
+            'shipping_name'    => $request->shipping_name,
+            'shipping_phone'   => $request->shipping_phone,
+            'shipping_address' => $request->shipping_address,
+            'payment_method'   => $request->payment_method,
+        ]);
+
+        // 2. Simpan Item & Potong Stok Produk
+        foreach ($cart as $productId => $item) {
+            OrderItem::create([
+                'order_id'   => $order->id,
+                'product_id' => $productId,
+                'quantity'   => $item['quantity'],
+                'price'      => $item['price'],
             ]);
 
-            foreach (\$cart as $id =>$details) {
-                OrderItem::create([
-                    'order_id'   => \$order->id,
-                    'product_id' => \$id,
-                    'quantity'   => \$details['quantity'],
-                    'price'      => \$details['price'],
-                ]);
-
-                $product = Product::findOrFail($id);
-                $product->decrement('stock',$details['quantity']);
+            $product = Product::find($productId);
+            if ($product) {
+                $product->decrement('stock', $item['quantity']);
             }
-
-            DB::commit();
-            session()->forget('cart');
-
-            return redirect()->route('orders.index')->with('success', 'Pesanan berhasil dibuat dengan Nomor Transaksi: ' . \$order->order_number);
-        } catch (\Exception \$e) {
-            DB::rollBack();
-            return redirect()->route('cart.index')->with('error', 'Terjadi kesalahan transaksi: ' . \$e->getMessage());
         }
-    }
 
-    public function myOrders()
-    {
-        \$orders = Order::with('items.product')
-            ->where('user_id', Auth::id())
-            ->latest()
-            ->get();
+        // 3. Bersihkan Session Keranjang
+        session()->forget('cart');
 
-        return view('orders.index', compact('orders'));
+        return redirect()->route('orders.index')->with('success', 'Pesanan berhasil dibuat! Silakan tunggu konfirmasi Admin.');
     }
 }

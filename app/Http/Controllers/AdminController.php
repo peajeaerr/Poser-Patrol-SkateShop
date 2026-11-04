@@ -2,34 +2,32 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Order;
 use App\Models\Product;
 use App\Models\User;
-use App\Models\Order;
 use Illuminate\Http\Request;
-use Barryvdh\DomPDF\Facade\Pdf;
 
 class AdminController extends Controller
 {
+    // Dashboard Admin Overview
     public function dashboard()
     {
         $totalProducts = Product::count();
-        $totalCustomers = User::where('role', 'customer')->count();
-        $totalOrders = Order::count();
-        $totalRevenue = Order::where('status', 'selesai')->sum('total_amount');
-        
-        $recentOrders = Order::with('user')->latest()->take(5)->get();
+        $totalOrders   = Order::count();
+        $totalRevenue  = Order::where('status', 'selesai')->sum('total_amount');
+        $recentOrders  = Order::latest()->take(5)->get();
 
-        return view('admin.dashboard', compact('totalProducts', 'totalCustomers', 'totalOrders', 'totalRevenue', 'recentOrders'));
+        return view('admin.dashboard', compact('totalProducts', 'totalOrders', 'totalRevenue', 'recentOrders'));
     }
 
     // Kelola Semua Pesanan
     public function orders()
     {
-        $orders = Order::with('user', 'items.product')->latest()->paginate(10);
-        return view('admin.orders.index', compact('orders'));
+        $orders = Order::with('items.product', 'user')->latest()->paginate(10);
+        return view('admin.orders', compact('orders'));
     }
 
-    // Update Status Pesanan & Nomor Resi oleh Admin
+    // Update Status & Resi Pesanan
     public function updateOrderStatus(Request $request, $id)
     {
         $request->validate([
@@ -38,39 +36,29 @@ class AdminController extends Controller
         ]);
 
         $order = Order::findOrFail($id);
-        
         $order->update([
             'status'          => $request->status,
-            'tracking_number' => $request->tracking_number ?? $order->tracking_number,
+            'tracking_number' => $request->tracking_number,
         ]);
 
-        return redirect()->back()->with('success', 'Status pesanan #' . $order->order_number . ' berhasil diperbarui!');
+        return redirect()->back()->with('success', 'Status pesanan & resi berhasil diupdate!');
     }
 
-    // Laporan Penjualan Lengkap
+    // Halaman Laporan Penjualan
     public function reports()
     {
-        $completedOrders = Order::with('items.product', 'user')
-            ->where('status', 'selesai')
-            ->latest()
-            ->get();
+        $orders = Order::where('status', 'selesai')->latest()->get();
+        $totalRevenue = $orders->sum('total_amount');
 
-        $totalIncome = $completedOrders->sum('total_amount');
-
-        return view('admin.reports', compact('completedOrders', 'totalIncome'));
+        return view('admin.reports', compact('orders', 'totalRevenue'));
     }
 
-    // Export Laporan Penjualan ke PDF
-    public function exportPdf()
+    // Cetak / Preview Laporan Penjualan
+    public function downloadReportPdf()
     {
-        $completedOrders = Order::with('items.product', 'user')
-            ->where('status', 'selesai')
-            ->latest()
-            ->get();
+        $orders = Order::where('status', 'selesai')->latest()->get();
+        $totalRevenue = $orders->sum('total_amount');
 
-        $totalIncome = $completedOrders->sum('total_amount');
-
-        $pdf = Pdf::loadView('admin.reports_pdf', compact('completedOrders', 'totalIncome'));
-        return $pdf->download('Laporan_Penjualan_PoserPatrol_' . date('Y-m-d') . '.pdf');
+        return view('admin.reports_pdf', compact('orders', 'totalRevenue'));
     }
 }

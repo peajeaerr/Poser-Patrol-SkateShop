@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Poser Patrol Skateshop</title>
-    @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="bg-zinc-950 text-zinc-100 font-sans min-h-screen flex flex-col justify-between selection:bg-red-600 selection:text-white">
@@ -28,13 +27,11 @@
                 <!-- Menu Kanan / Autentikasi -->
                 <div class="flex items-center gap-4 text-xs font-bold uppercase tracking-wider">
                     @auth
-                        <!-- Jika Role Admin -->
-                        @if(Auth::user()->role === 'admin')
+                        @if(auth()->user()->role === 'admin')
                             <a href="{{ route('admin.dashboard') }}" class="bg-amber-600/20 text-amber-400 border border-amber-500/30 px-3 py-1.5 rounded hover:bg-amber-600 hover:text-white transition">
                                 ⚙️ Panel Admin
                             </a>
                         @else
-                            <!-- Menu Customer -->
                             <a href="{{ route('cart.index') }}" class="relative bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded text-white transition flex items-center gap-2">
                                 🛒 Keranjang
                                 @php $cartCount = count(session('cart', [])); @endphp
@@ -47,9 +44,8 @@
                             </a>
                         @endif
 
-                        <!-- User Profile Info & Logout -->
                         <div class="flex items-center gap-3 border-l border-zinc-800 pl-4">
-                            <span class="text-zinc-400 hidden sm:inline">{{ Auth::user()->name }}</span>
+                            <span class="text-zinc-400 hidden sm:inline">{{ auth()->user()->name }}</span>
                             <form action="{{ route('logout') }}" method="POST" class="inline">
                                 @csrf
                                 <button type="submit" class="bg-red-600/20 text-red-500 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded transition">
@@ -58,7 +54,6 @@
                             </form>
                         </div>
                     @else
-                        <!-- Pengunjung / Guest -->
                         <a href="{{ route('login') }}" class="text-zinc-300 hover:text-white transition">Login</a>
                         <a href="{{ route('register') }}" class="bg-red-600 hover:bg-red-700 text-white px-4 py-1.5 rounded transition">Register</a>
                     @endauth
