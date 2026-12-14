@@ -1,75 +1,78 @@
-@extends('welcome')
+@extends('layouts.app')
+@section('title', 'KERANJANG | POSER PATROL')
 
 @section('content')
-<div class="max-w-5xl mx-auto space-y-6">
-    <h1 class="text-3xl font-black uppercase text-red-600 border-b border-zinc-800 pb-2">Keranjang Belanja</h1>
+@php
+    $total = collect($cart)->sum(fn ($i) => $i['price'] * $i['quantity']);
+    $free  = (int) config('shipping.free_shipping_min');
+@endphp
+<div class="px-4 md:px-6 pt-10 max-w-6xl">
+    <h1 class="text-2xl md:text-4xl font-black tracking-tighter uppercase mb-10">Keranjang</h1>
 
-    @if(session('cart') && count(session('cart')) > 0)
-        <div class="bg-zinc-900 border border-zinc-800 rounded p-6 overflow-x-auto">
-            <table class="w-full text-left text-sm text-zinc-300">
-                <thead class="text-xs uppercase bg-zinc-950 text-zinc-400 border-b border-zinc-800">
-                    <tr>
-                        <th class="p-3">Produk</th>
-                        <th class="p-3">Harga</th>
-                        <th class="p-3">Jumlah</th>
-                        <th class="p-3">Subtotal</th>
-                        <th class="p-3 text-center">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-zinc-800">
-                    @php \$total = 0; @endphp
-                    @foreach(session('cart') as $id =>$details)
-                        @php \$subtotal = $details['price'] *$details['quantity']; $total +=$subtotal; @endphp
-                        <tr>
-                            <td class="p-3 font-bold text-white flex items-center gap-3">
-                                @if(isset(\$details['image']))
-                                    <img src="{{ asset('storage/' . \$details['image']) }}" class="w-12 h-12 object-cover rounded border border-zinc-700">
-                                @endif
-                                <div>
-                                    <span>{{ \$details['name'] }}</span>
-                                    <span class="block text-xs text-zinc-500 font-normal">{{ \$details['brand'] ?? 'Poser Patrol' }}</span>
-                                </div>
-                            </td>
-                            <td class="p-3">Rp {{ number_format(\$details['price'], 0, ',', '.') }}</td>
-                            <td class="p-3">
-                                <!-- Form Update Kuantitas -->
-                                <form action="{{ route('cart.update') }}" method="POST" class="flex items-center gap-2">
+    @if(count($cart) > 0)
+        <div class="md:flex gap-12">
+            <div class="flex-1 min-w-0">
+                @foreach($cart as $key => $item)
+                    @php
+                        $src = $item['image'] ?? null;
+                        if ($src && !\Illuminate\Support\Str::startsWith($src, ['http', '/'])) { $src = asset('storage/' . $src); }
+                        $pid = $item['product_id'] ?? null;
+                    @endphp
+                    <div class="flex gap-4 py-6 border-t border-[#ececec]">
+                        <a href="{{ $pid ? route('products.show', $pid) : '#' }}" class="w-24 h-24 bg-[#f4f4f4] shrink-0 overflow-hidden block">
+                            @if($src)<img src="{{ $src }}" alt="" class="w-full h-full object-cover">@endif
+                        </a>
+                        <div class="flex-1 min-w-0">
+                            <a href="{{ $pid ? route('products.show', $pid) : '#' }}" class="font-bold hover:opacity-60 block">{{ $item['name'] }}</a>
+                            @if(!empty($item['part']))<span class="inline-block mt-1 text-[10px] font-bold uppercase bg-black text-white px-2 py-0.5 rounded-full">{{ $item['part'] }}</span>@endif
+                            @if(!empty($item['size']))<p class="text-xs text-[#6b6b6b] mt-1">Ukuran: <b class="text-black">{{ $item['size'] }}</b></p>@endif
+                            <p class="text-xs text-[#6b6b6b] mt-1">Rp {{ number_format($item['price'], 0, ',', '.') }}</p>
+
+                            <div class="flex items-center gap-4 mt-3">
+                                <form action="{{ route('cart.update') }}" method="POST" class="flex items-center gap-1">
                                     @csrf
-                                    <input type="hidden" name="id" value="{{ \$id }}">
-                                    <input type="number" name="quantity" value="{{ \$details['quantity'] }}" min="1" class="w-16 bg-zinc-950 border border-zinc-700 text-white text-xs p-1.5 rounded text-center">
-                                    <button type="submit" class="bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs px-2 py-1.5 rounded transition">Update</button>
+                                    <input type="hidden" name="key" value="{{ $key }}">
+                                    <input type="number" name="quantity" value="{{ $item['quantity'] }}" min="1" class="field !w-16 !py-2 text-center">
+                                    <button type="submit" class="text-xs px-2 hover:opacity-50 u-link">Update</button>
                                 </form>
-                            </td>
-                            <td class="p-3 text-red-500 font-bold">Rp {{ number_format(\$subtotal, 0, ',', '.') }}</td>
-                            <td class="p-3 text-center">
-                                <!-- Form Hapus Produk -->
                                 <form action="{{ route('cart.remove') }}" method="POST">
                                     @csrf
-                                    <input type="hidden" name="id" value="{{ \$id }}">
-                                    <button type="submit" class="bg-red-600/20 text-red-500 hover:bg-red-600 hover:text-white text-xs px-2.5 py-1.5 rounded transition font-bold">Hapus</button>
+                                    <input type="hidden" name="key" value="{{ $key }}">
+                                    <button type="submit" class="text-xs u-link text-[#9a9a9a] hover:text-black">Hapus</button>
                                 </form>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-
-            <div class="mt-6 border-t border-zinc-800 pt-4 flex flex-col md:flex-row justify-between items-center gap-4">
-                <a href="{{ route('products.index') }}" class="text-xs font-bold uppercase text-zinc-400 hover:text-white transition">← Lanjut Belanja</a>
-                
-                <div class="flex items-center gap-6">
-                    <div class="text-right">
-                        <span class="text-xs text-zinc-400 block uppercase font-bold">Total Pembayaran:</span>
-                        <span class="text-2xl font-black text-red-600">Rp {{ number_format(\$total, 0, ',', '.') }}</span>
+                            </div>
+                        </div>
+                        <div class="font-bold text-right shrink-0">Rp {{ number_format($item['price'] * $item['quantity'], 0, ',', '.') }}</div>
                     </div>
-                    <a href="{{ route('checkout') }}" class="bg-red-600 hover:bg-red-700 text-white font-bold uppercase px-6 py-3 rounded tracking-wider text-sm transition">Lanjut ke Checkout →</a>
-                </div>
+                @endforeach
+                <div class="border-t border-[#ececec] pt-6"><a href="{{ route('products.index') }}" class="text-xs hover:opacity-50">&larr; Lanjut belanja</a></div>
             </div>
+
+            <aside class="md:w-80 mt-10 md:mt-0 h-fit md:sticky md:top-40">
+                <div class="border border-[#e6e6e6] p-6">
+                    <h2 class="font-bold uppercase text-xs tracking-wide mb-5">Ringkasan</h2>
+                    <div class="flex justify-between mb-2"><span>Subtotal</span><span class="font-bold">Rp {{ number_format($total, 0, ',', '.') }}</span></div>
+                    <div class="flex justify-between text-[#6b6b6b] text-xs mb-5"><span>Ongkir</span><span>Dihitung di checkout</span></div>
+                    @if($free > 0)
+                        @php $left = max(0, $free - $total); @endphp
+                        <div class="mb-5 text-xs">
+                            @if($left > 0)
+                                <p class="mb-2 text-[#6b6b6b]">Belanja <b class="text-black">Rp {{ number_format($left, 0, ',', '.') }}</b> lagi untuk gratis ongkir Reguler.</p>
+                            @else
+                                <p class="mb-2 text-emerald-600 font-bold">Anda mendapat gratis ongkir Reguler!</p>
+                            @endif
+                            <div class="h-1 bg-[#ececec]"><div class="h-1 bg-black" style="width: {{ min(100, round($total / $free * 100)) }}%"></div></div>
+                        </div>
+                    @endif
+                    <a href="{{ route('checkout') }}" class="btn">Checkout</a>
+                </div>
+            </aside>
         </div>
     @else
-        <div class="bg-zinc-900 border border-zinc-800 p-12 text-center rounded space-y-4">
-            <p class="text-zinc-500 font-bold uppercase">Keranjang belanjaan kamu masih kosong.</p>
-            <a href="{{ route('products.index') }}" class="inline-block bg-red-600 hover:bg-red-700 text-white text-xs font-bold uppercase px-6 py-2.5 rounded transition">Mulai Belanja</a>
+        <div class="py-20 text-center">
+            <p class="font-bold mb-2">Keranjang Anda kosong</p>
+            <p class="text-xs text-[#9a9a9a] mb-6">Temukan deck, sepatu, dan perlengkapan favorit Anda.</p>
+            <a href="{{ route('products.index') }}" class="btn !w-auto inline-block px-10 !py-3 !text-xs">Mulai belanja</a>
         </div>
     @endif
 </div>

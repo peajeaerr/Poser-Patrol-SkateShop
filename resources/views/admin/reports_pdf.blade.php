@@ -1,59 +1,102 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Laporan Penjualan - Poser Patrol Skateshop</title>
+    <title>Laporan Penjualan {{ $from->format('d M Y') }} - {{ $to->format('d M Y') }} | Poser Patrol</title>
     <style>
-        body { font-family: sans-serif; font-size: 12px; color: #333; }
-        .header { text-align: center; margin-bottom: 20px; border-bottom: 2px solid #000; padding-bottom: 10px; }
-        .header h2 { margin: 0; text-transform: uppercase; color: #dc2626; }
-        .header p { margin: 5px 0 0; font-size: 10px; color: #666; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        table, th, td { border: 1px solid #ddd; }
-        th { background-color: #f4f4f4; padding: 8px; text-align: left; text-transform: uppercase; font-size: 10px; }
-        td { padding: 8px; }
-        .total-box { margin-top: 20px; text-align: right; font-size: 14px; font-weight: bold; }
+        @page { size: A4; margin: 18mm 16mm; }
+        * { box-sizing: border-box; }
+        body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size: 11.5px; color: #111; margin: 0; padding: 32px; }
+        .bar { display:flex; justify-content:space-between; align-items:flex-end; border-bottom: 2px solid #000; padding-bottom: 14px; margin-bottom: 22px; }
+        h1 { margin:0; font-size: 22px; letter-spacing: -0.03em; text-transform: uppercase; }
+        .muted { color:#777; font-size: 11px; }
+        .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 26px; }
+        .kpi { border:1px solid #e3e3e3; padding: 12px 14px; }
+        .kpi small { display:block; color:#888; font-size:10px; margin-bottom:6px; text-transform:uppercase; letter-spacing:.04em; }
+        .kpi b { font-size: 16px; letter-spacing:-0.02em; }
+        h2 { font-size: 11px; text-transform: uppercase; letter-spacing:.06em; color:#888; margin: 26px 0 8px; }
+        table { width:100%; border-collapse: collapse; }
+        th { text-align:left; font-size:10px; color:#888; text-transform:uppercase; padding: 8px 8px 8px 0; border-bottom:1px solid #000; }
+        td { padding: 8px 8px 8px 0; border-bottom:1px solid #eee; vertical-align: top; }
+        td.r, th.r { text-align:right; }
+        tfoot td { border-top: 2px solid #000; border-bottom:none; font-weight:700; padding-top: 10px; }
+        .two { display:grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+        .foot { margin-top: 30px; padding-top: 10px; border-top:1px solid #e3e3e3; color:#999; font-size:10px; display:flex; justify-content:space-between; }
+        .noprint { margin-bottom: 18px; }
+        .noprint button { background:#000; color:#fff; border:0; padding: 10px 18px; cursor:pointer; font-size:12px; }
+        @media print { .noprint { display:none; } body { padding:0; } }
     </style>
 </head>
 <body>
+@php $rp = fn ($n) => 'Rp ' . number_format($n, 0, ',', '.'); @endphp
+    <div class="noprint"><button onclick="window.print()">Cetak / Simpan sebagai PDF</button></div>
 
-    <div class="header">
-        <h2>POSER PATROL SKATESHOP</h2>
-        <p>Laporan Penjualan Resmi (Transaksi Selesai) - Dicetak tanggal: {{ date('d F Y') }}</p>
+    <div class="bar">
+        <div>
+            <h1>Poser Patrol Skateshop</h1>
+            <div class="muted">Laporan penjualan &middot; {{ $from->format('d M Y') }} &ndash; {{ $to->format('d M Y') }}</div>
+        </div>
+        <div class="muted" style="text-align:right">Dicetak {{ now()->format('d M Y, H:i') }}</div>
     </div>
 
+    <div class="kpis">
+        <div class="kpi"><small>Total pendapatan</small><b>{{ $rp($totalIncome) }}</b></div>
+        <div class="kpi"><small>Pesanan selesai</small><b>{{ $orderCount }}</b></div>
+        <div class="kpi"><small>Rata-rata / pesanan</small><b>{{ $rp($avgOrder) }}</b></div>
+        <div class="kpi"><small>Item terjual</small><b>{{ $itemsSold }}</b></div>
+    </div>
+
+    <div class="two">
+        <div>
+            <h2>Produk terlaris</h2>
+            <table>
+                <thead><tr><th>Produk</th><th class="r">Qty</th><th class="r">Pendapatan</th></tr></thead>
+                <tbody>
+                @forelse($topProducts as $tp)
+                    <tr><td>{{ $tp['name'] }}</td><td class="r">{{ $tp['qty'] }}</td><td class="r">{{ $rp($tp['revenue']) }}</td></tr>
+                @empty
+                    <tr><td colspan="3" class="muted">Belum ada data.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+        <div>
+            <h2>Metode pembayaran</h2>
+            <table>
+                <thead><tr><th>Metode</th><th class="r">Pesanan</th><th class="r">Total</th></tr></thead>
+                <tbody>
+                @forelse($methods as $m)
+                    <tr><td>{{ $m['label'] }}</td><td class="r">{{ $m['count'] }}</td><td class="r">{{ $rp($m['sum']) }}</td></tr>
+                @empty
+                    <tr><td colspan="3" class="muted">Belum ada data.</td></tr>
+                @endforelse
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <h2>Rincian transaksi</h2>
     <table>
-        <thead>
-            <tr>
-                <th>No</th>
-                <th>Tanggal</th>
-                <th>No. Order</th>
-                <th>Nama Pelanggan</th>
-                <th>Metode Bayar</th>
-                <th>Total Transaksi</th>
-            </tr>
-        </thead>
+        <thead><tr><th>No</th><th>Tanggal</th><th>No. Order</th><th>Pelanggan</th><th>Metode</th><th class="r">Total</th></tr></thead>
         <tbody>
-            @forelse($completedOrders as $index => $order)
-                <tr>
-                    <td>{{ $index + 1 }}</td>
-                    <td>{{ $order->updated_at->format('d/m/Y H:i') }}</td>
-                    <td><strong>{{ $order->order_number }}</strong></td>
-                    <td>{{ $order->shipping_name }}</td>
-                    <td>{{ $order->payment_method }}</td>
-                    <td>Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
-                </tr>
-            @empty
-                <tr>
-                    <td colspan="6" style="text-align: center;">Belum ada transaksi selesai.</td>
-                </tr>
-            @endforelse
+        @forelse($completedOrders as $i => $o)
+            <tr>
+                <td>{{ $i + 1 }}</td>
+                <td>{{ $o->created_at->format('d/m/Y H:i') }}</td>
+                <td>{{ $o->order_number }}</td>
+                <td>{{ $o->shipping_name }}</td>
+                <td>{{ $o->payment_label }}</td>
+                <td class="r">{{ $rp($o->total_amount) }}</td>
+            </tr>
+        @empty
+            <tr><td colspan="6" class="muted" style="text-align:center;padding:24px">Belum ada transaksi selesai pada periode ini.</td></tr>
+        @endforelse
         </tbody>
+        @if($completedOrders->count())
+            <tfoot><tr><td colspan="5">Total pendapatan</td><td class="r">{{ $rp($totalIncome) }}</td></tr></tfoot>
+        @endif
     </table>
 
-    <div class="total-box">
-        Total Pendapatan Bersih: <span style="color: #16a34a;">Rp {{ number_format($totalIncome, 0, ',', '.') }}</span>
-    </div>
-
+    <div class="foot"><span>Poser Patrol Skateshop</span><span>Dokumen dibuat otomatis oleh sistem</span></div>
 </body>
 </html>

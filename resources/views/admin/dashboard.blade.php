@@ -1,81 +1,128 @@
-@extends('welcome')
+@extends('layouts.admin')
+@section('title', 'DASHBOARD | ADMIN')
 
-@section('content')
-<div class="space-y-8">
-    <div class="border-b border-zinc-800 pb-4 flex justify-between items-center">
-        <h1 class="text-3xl font-black uppercase text-amber-500">Dashboard Operasional Admin</h1>
-        <a href="{{ route('admin.reports') }}" class="bg-zinc-800 hover:bg-zinc-700 text-amber-400 text-xs font-bold uppercase px-4 py-2 rounded border border-amber-500/30 transition">Lihat Laporan Penjualan →</a>
+@section('admin')
+<div class="flex flex-wrap items-end justify-between gap-4 mb-8">
+    <div>
+        <p class="text-[11px] uppercase font-bold text-[#9a9a9a] mb-1">{{ now()->format('l, d F Y') }}</p>
+        <h1 class="text-2xl md:text-3xl font-black tracking-tighter">Dashboard</h1>
     </div>
+    <a href="{{ route('admin.orders', ['status' => 'verifikasi']) }}" class="text-xs underline underline-offset-4 hover:opacity-60">Lihat pesanan perlu verifikasi &rarr;</a>
+</div>
 
-    <!-- Ringkasan Statistik -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div class="bg-zinc-900 border border-zinc-800 p-5 rounded">
-            <span class="text-xs text-zinc-400 font-bold uppercase block mb-1">Total Produk</span>
-            <span class="text-3xl font-black text-white">{{ $totalProducts }}</span>
+{{-- KPI --}}
+<div class="grid grid-cols-2 xl:grid-cols-4 gap-3 mb-3">
+    <div class="card p-5">
+        <p class="text-[11px] text-[#9a9a9a] mb-3">Pendapatan bulan ini</p>
+        <p class="text-xl md:text-2xl font-black tracking-tighter">Rp {{ number_format($revenueMonth, 0, ',', '.') }}</p>
+        <p class="text-[11px] mt-2 {{ is_null($revenueChange) ? 'text-[#9a9a9a]' : ($revenueChange >= 0 ? 'text-emerald-600' : 'text-red-600') }}">
+            @if(is_null($revenueChange)) Belum ada pembanding @else {{ $revenueChange >= 0 ? '+' : '' }}{{ number_format($revenueChange, 1, ',', '.') }}% vs bulan lalu @endif
+        </p>
+    </div>
+    <a href="{{ route('admin.orders', ['status' => 'verifikasi']) }}" class="card p-5 hover:border-black transition">
+        <p class="text-[11px] text-[#9a9a9a] mb-3">Perlu verifikasi</p>
+        <p class="text-2xl font-black tracking-tighter">{{ $awaitingVerification->count() }}</p>
+        <p class="text-[11px] mt-2 text-[#9a9a9a]">Bukti bayar masuk</p>
+    </a>
+    <a href="{{ route('admin.orders', ['status' => 'diproses']) }}" class="card p-5 hover:border-black transition">
+        <p class="text-[11px] text-[#9a9a9a] mb-3">Siap dikirim</p>
+        <p class="text-2xl font-black tracking-tighter">{{ $toShip }}</p>
+        <p class="text-[11px] mt-2 text-[#9a9a9a]">Status diproses</p>
+    </a>
+    <a href="{{ route('admin.orders', ['status' => 'menunggu']) }}" class="card p-5 hover:border-black transition">
+        <p class="text-[11px] text-[#9a9a9a] mb-3">Belum dibayar</p>
+        <p class="text-2xl font-black tracking-tighter">{{ $awaitingPayment }}</p>
+        <p class="text-[11px] mt-2 text-[#9a9a9a]">Menunggu pelanggan</p>
+    </a>
+</div>
+
+{{-- Chart + ringkasan --}}
+<div class="grid xl:grid-cols-3 gap-3 mb-3">
+    <div class="card p-6 xl:col-span-2">
+        <div class="flex justify-between items-baseline mb-6">
+            <h2 class="font-bold">Penjualan 14 hari terakhir</h2>
+            <span class="text-[11px] text-[#9a9a9a]">Pesanan dibayar</span>
         </div>
-        <div class="bg-zinc-900 border border-zinc-800 p-5 rounded">
-            <span class="text-xs text-zinc-400 font-bold uppercase block mb-1">Total Pelanggan</span>
-            <span class="text-3xl font-black text-blue-500">{{ $totalCustomers }}</span>
-        </div>
-        <div class="bg-zinc-900 border border-zinc-800 p-5 rounded">
-            <span class="text-xs text-zinc-400 font-bold uppercase block mb-1">Total Pesanan</span>
-            <span class="text-3xl font-black text-amber-500">{{ $totalOrders }}</span>
-        </div>
-        <div class="bg-zinc-900 border border-zinc-800 p-5 rounded">
-            <span class="text-xs text-zinc-400 font-bold uppercase block mb-1">Total Pendapatan</span>
-            <span class="text-2xl font-black text-green-500">Rp {{ number_format($totalRevenue, 0, ',', '.') }}</span>
+        @include('admin._chart', ['series' => $series])
+    </div>
+    <div class="card p-6">
+        <h2 class="font-bold mb-5">Ringkasan toko</h2>
+        <dl class="divide-y divide-[#f0f0f0] text-sm">
+            <div class="flex justify-between py-3"><dt class="text-[#8a8a8a]">Produk</dt><dd class="font-bold">{{ $totalProducts }}</dd></div>
+            <div class="flex justify-between py-3"><dt class="text-[#8a8a8a]">Pelanggan</dt><dd class="font-bold">{{ $totalCustomers }}</dd></div>
+            <div class="flex justify-between py-3"><dt class="text-[#8a8a8a]">Total pesanan</dt><dd class="font-bold">{{ $totalOrders }}</dd></div>
+        </dl>
+        <div class="mt-6 space-y-2">
+            <a href="{{ route('products.create') }}" class="btn !py-3 !text-xs">Tambah produk</a>
+            <a href="{{ route('admin.reports') }}" class="btn btn-light !py-3 !text-xs">Lihat laporan</a>
         </div>
     </div>
+</div>
 
-    <!-- Peringatan Stok Menipis -->
-    @php
-        $lowStockProducts = \App\Models\Product::where('stock', '<=', 3)->get();
-    @endphp
-
-    @if($lowStockProducts->count() > 0)
-        <div class="bg-amber-950/40 border border-amber-600/50 rounded p-5 space-y-3">
-            <h2 class="text-sm font-bold uppercase text-amber-400 flex items-center gap-2">
-                ⚠️ Peringatan: Stok Produk Menipis (Sisa ≤ 3 Unit)
-            </h2>
-            <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-                @foreach($lowStockProducts as $p)
-                    <div class="bg-zinc-950 border border-amber-900/50 p-3 rounded flex justify-between items-center text-xs">
-                        <span class="font-bold text-zinc-200">{{ $p->name }}</span>
-                        <span class="bg-amber-600 text-white font-black px-2 py-0.5 rounded">Stok: {{ $p->stock }}</span>
-                    </div>
-                @endforeach
+<div class="grid lg:grid-cols-2 gap-3 mb-3">
+    {{-- Verifikasi --}}
+    <div class="card p-6">
+        <div class="flex justify-between items-baseline mb-4">
+            <h2 class="font-bold">Menunggu verifikasi</h2>
+            <a href="{{ route('admin.orders', ['status' => 'verifikasi']) }}" class="text-[11px] underline underline-offset-4">Semua</a>
+        </div>
+        @forelse($awaitingVerification as $o)
+            <div class="flex items-center justify-between gap-4 py-3 border-t border-[#f0f0f0]">
+                <div class="min-w-0">
+                    <p class="font-bold truncate">{{ $o->order_number }}</p>
+                    <p class="text-[11px] text-[#8a8a8a] truncate">{{ $o->shipping_name }} &middot; {{ $o->payment_label }}</p>
+                </div>
+                <div class="text-right shrink-0">
+                    <p class="font-bold">Rp {{ number_format($o->grand_total, 0, ',', '.') }}</p>
+                    <a href="{{ route('admin.orders', ['status' => 'verifikasi', 'q' => $o->order_number]) }}" class="text-[11px] underline underline-offset-4">Periksa</a>
+                </div>
             </div>
-        </div>
-    @endif
+        @empty
+            <p class="text-[#9a9a9a] text-xs py-6 border-t border-[#f0f0f0]">Tidak ada pembayaran yang perlu diverifikasi.</p>
+        @endforelse
+    </div>
 
-    <!-- Pesanan Terbaru -->
-    <div class="bg-zinc-900 border border-zinc-800 rounded p-6">
-        <div class="flex justify-between items-center mb-4">
-            <h2 class="text-lg font-bold text-white uppercase">5 Pesanan Masuk Terbaru</h2>
-            <a href="{{ route('admin.orders') }}" class="text-xs font-bold text-amber-500 hover:underline">Kelola Semua Pesanan →</a>
+    {{-- Stok --}}
+    <div class="card p-6">
+        <div class="flex justify-between items-baseline mb-4">
+            <h2 class="font-bold">Stok menipis</h2>
+            <a href="{{ route('admin.products') }}" class="text-[11px] underline underline-offset-4">Semua produk</a>
         </div>
-        <table class="w-full text-left text-sm text-zinc-300">
-            <thead class="text-xs uppercase bg-zinc-950 text-zinc-400 border-b border-zinc-800">
+        @forelse($lowStockProducts as $p)
+            <div class="flex items-center gap-3 py-3 border-t border-[#f0f0f0]">
+                <div class="w-10 h-10 bg-[#f2f2f2] shrink-0 overflow-hidden">
+                    @if($p->image_url)<img src="{{ $p->image_url }}" alt="" class="w-full h-full object-cover">@endif
+                </div>
+                <a href="{{ route('products.edit', $p->id) }}" class="flex-1 min-w-0 truncate hover:opacity-60">{{ $p->name }}</a>
+                <span class="text-[11px] font-bold px-2 py-1 {{ $p->stock <= 0 ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700' }}">{{ $p->stock <= 0 ? 'Habis' : 'Sisa ' . $p->stock }}</span>
+            </div>
+        @empty
+            <p class="text-[#9a9a9a] text-xs py-6 border-t border-[#f0f0f0]">Semua stok aman.</p>
+        @endforelse
+    </div>
+</div>
+
+{{-- Pesanan terbaru --}}
+<div class="card p-6">
+    <div class="flex justify-between items-baseline mb-2">
+        <h2 class="font-bold">Pesanan terbaru</h2>
+        <a href="{{ route('admin.orders') }}" class="text-[11px] underline underline-offset-4">Semua pesanan</a>
+    </div>
+    <div class="overflow-x-auto">
+        <table class="tbl w-full text-[13px] min-w-[560px]">
+            <thead><tr><th>Order</th><th>Pelanggan</th><th>Metode</th><th>Total</th><th>Status</th></tr></thead>
+            <tbody>
+            @forelse($recentOrders as $o)
                 <tr>
-                    <th class="p-3">No. Order</th>
-                    <th class="p-3">Pelanggan</th>
-                    <th class="p-3">Total</th>
-                    <th class="p-3">Status</th>
+                    <td><span class="font-bold">{{ $o->order_number }}</span><br><span class="text-[11px] text-[#9a9a9a]">{{ $o->created_at->format('d M Y, H:i') }}</span></td>
+                    <td>{{ $o->shipping_name }}</td>
+                    <td>{{ $o->payment_label }}</td>
+                    <td class="font-bold">Rp {{ number_format($o->grand_total, 0, ',', '.') }}</td>
+                    <td>@include('partials.status', ['status' => $o->status, 'proof' => $o->payment_proof])</td>
                 </tr>
-            </thead>
-            <tbody class="divide-y divide-zinc-800">
-                @forelse($recentOrders as $order)
-                    <tr>
-                        <td class="p-3 font-bold text-white">{{ $order->order_number }}</td>
-                        <td class="p-3">{{ $order->shipping_name }}</td>
-                        <td class="p-3 text-red-500 font-bold">Rp {{ number_format($order->total_amount, 0, ',', '.') }}</td>
-                        <td class="p-3"><span class="text-xs uppercase font-bold px-2 py-0.5 rounded bg-zinc-800 text-zinc-300">{{ $order->status }}</span></td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="4" class="p-4 text-center text-zinc-500">Belum ada transaksi.</td>
-                    </tr>
-                @endforelse
+            @empty
+                <tr><td colspan="5" class="text-[#9a9a9a]">Belum ada transaksi.</td></tr>
+            @endforelse
             </tbody>
         </table>
     </div>

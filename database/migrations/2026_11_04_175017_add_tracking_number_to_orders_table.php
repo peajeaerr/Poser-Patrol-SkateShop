@@ -8,15 +8,16 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->string('tracking_number')->nullable()->after('status');
-        });
+        // Kolom ini sudah dibuat di migrasi create_orders_tables; lewati jika sudah ada.
+        if (!Schema::hasColumn('orders', 'tracking_number')) {
+            Schema::table('orders', function (Blueprint $table) {
+                $table->string('tracking_number')->nullable()->after('status');
+            });
+        }
     }
 
     public function down(): void
     {
-        Schema::table('orders', function (Blueprint $table) {
-            $table->dropColumn('tracking_number');
-        });
+        // Dibiarkan kosong: kolom dimiliki oleh migrasi create_orders_tables.
     }
 };
